@@ -1013,7 +1013,7 @@ tr:hover td{background:rgba(255,255,255,0.02);}
   <div class="modal">
     <button class="modal-close" onclick="closeModal('bulkImportModal')">✕</button>
     <h2>📥 Хичээл олноор импортлох</h2>
-    <p style="color:var(--muted);font-size:0.85rem;margin:-0.3rem 0 1rem;">Олон Word (.docx) эсвэл PowerPoint (.pptx) файлыг зэрэг сонгоно. Файл бүр нэг хичээл болж, файлын нэр нь хичээлийн гарчиг болно.</p>
+    <p style="color:var(--muted);font-size:0.85rem;margin:-0.3rem 0 1rem;">Word (.docx), PowerPoint (.pptx) файлууд эсвэл бүтэн хавтас сонгоно. Файл бүр нэг хичээл болж, файлын нэр нь гарчиг болно.</p>
     <div class="form-group">
       <label>Анги (мэргэжил)</label>
       <select id="bMajor" onchange="updateBulkGroupSelect()">
@@ -1024,23 +1024,27 @@ tr:hover td{background:rgba(255,255,255,0.02);}
       </select>
     </div>
     <div class="form-group">
-      <label>Хичээлийн бүлэг (заавал биш)</label>
-      <select id="bGroup"><option value="">— Бүлэггүй —</option></select>
+      <label>Хичээлийн бүлэг</label>
+      <select id="bGroup" onchange="onBulkGroupChange()"></select>
+      <input type="text" id="bNewGroup" placeholder="Шинэ бүлгийн нэр, жишээ: Хөдөлгүүрийн бүтэц" style="display:none;margin-top:0.5rem;"/>
+      <div id="bGroupHint" style="font-size:0.75rem;color:var(--muted);margin-top:0.35rem;"></div>
     </div>
     <div class="form-group">
       <label>Файлууд</label>
-      <div id="bulkDropZone" style="border:2px dashed var(--border);border-radius:12px;padding:1.2rem;text-align:center;cursor:pointer;background:var(--surface);"
-        onclick="document.getElementById('bulkFileInput').click()"
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.5rem;">
+        <button type="button" class="btn-sm btn-ghost" onclick="document.getElementById('bulkDirInput').click()">📂 Хавтас сонгох</button>
+        <button type="button" class="btn-sm btn-ghost" onclick="document.getElementById('bulkFileInput').click()">📄 Файлууд сонгох</button>
+      </div>
+      <div id="bulkDropZone" style="border:2px dashed var(--border);border-radius:12px;padding:1rem;text-align:center;background:var(--surface);"
         ondragover="event.preventDefault();this.style.borderColor='var(--accent)'"
         ondragleave="this.style.borderColor='var(--border)'"
-        ondrop="event.preventDefault();this.style.borderColor='var(--border)';setBulkFiles(event.dataTransfer.files)">
-        <div style="font-size:1.8rem;margin-bottom:0.3rem;">📂</div>
-        <div style="font-size:0.85rem;color:var(--muted);">Файлуудаа чирж оруулах эсвэл <span style="color:var(--accent);font-weight:700;">дарж сонгох</span></div>
-        <div style="font-size:0.75rem;color:var(--muted);margin-top:0.2rem;">Ctrl+A дарж хавтасны бүх файлыг нэг дор сонгож болно</div>
+        ondrop="onBulkDrop(event)">
+        <div style="font-size:0.85rem;color:var(--muted);">эсвэл хавтас, файлуудаа энд <b>чирж</b> оруулна</div>
       </div>
-      <input type="file" id="bulkFileInput" accept=".docx,.pptx" multiple style="display:none" onchange="setBulkFiles(this.files)"/>
+      <input type="file" id="bulkFileInput" accept=".docx,.pptx" multiple style="display:none" onchange="setBulkFiles(Array.from(this.files).map(f=>({file:f,rel:f.name})), false)"/>
+      <input type="file" id="bulkDirInput" webkitdirectory directory multiple style="display:none" onchange="setBulkFiles(Array.from(this.files).map(f=>({file:f,rel:f.webkitRelativePath||f.name})), true)"/>
     </div>
-    <div id="bulkList" style="max-height:240px;overflow-y:auto;font-size:0.82rem;display:none;border:1px solid var(--border);border-radius:10px;padding:0.5rem 0.75rem;margin-bottom:1rem;background:var(--surface);"></div>
+    <div id="bulkList" style="max-height:260px;overflow-y:auto;font-size:0.82rem;display:none;border:1px solid var(--border);border-radius:10px;padding:0.5rem 0.75rem;margin-bottom:1rem;background:var(--surface);"></div>
     <button class="btn btn-accent" id="bulkGo" onclick="runBulkImport()" disabled>Импортлох</button>
   </div>
 </div>
@@ -1799,7 +1803,7 @@ function renderAdminLessons(filterCourse=null){
   grid.innerHTML = lessons.map(l=>`
     <div class="lesson-card">
       <div class="lesson-thumb" style="background:linear-gradient(135deg,${majorInfo(majorOf(l)).color}55,${majorInfo(majorOf(l)).color}22)">
-        <span class="lesson-course-tag" style="background:rgba(0,0,0,0.4);color:#fff;">${majorInfo(majorOf(l)).name}</span>
+        <span class="lesson-course-tag" style="background:rgba(0,0,0,0.4);color:#fff;">${majorInfo(majorOf(l)).name}${(()=>{const g=(DB.groups||[]).find(x=>x.id===l.groupId);return g?' • 📁 '+g.name:'';})()}</span>
         ${l.emoji}
       </div>
       <div class="lesson-body">
@@ -1921,36 +1925,93 @@ function convertDriveLink(url, type){
   return m ? `https://drive.google.com/file/d/${m[1]}/preview` : url;
 }
 
-// ===== ХИЧЭЭЛ ОЛНООР ИМПОРТЛОХ =====
-let bulkFiles = [];
+// ===== ХИЧЭЭЛ ОЛНООР ИМПОРТЛОХ (бүлгээр) =====
+let bulkFiles = [];   // [{file, rel}]
 function openBulkImport(){
   bulkFiles = [];
   const ms = document.getElementById('bMajor');
   ms.value = currentMajor; ms.disabled = !!(currentUser && currentUser.major);
-  document.getElementById('bulkFileInput').value = '';
+  ['bulkFileInput','bulkDirInput'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('bNewGroup').value='';
   document.getElementById('bulkList').style.display = 'none';
   document.getElementById('bulkList').innerHTML = '';
-  document.getElementById('bulkGo').disabled = true;
-  document.getElementById('bulkGo').textContent = 'Импортлох';
-  updateBulkGroupSelect();
+  const go = document.getElementById('bulkGo'); go.disabled = true; go.textContent = 'Импортлох';
+  updateBulkGroupSelect('__auto');
   openModal('bulkImportModal');
 }
-function updateBulkGroupSelect(){
+function updateBulkGroupSelect(keep){
   const m = document.getElementById('bMajor').value;
   const sel = document.getElementById('bGroup');
+  const prev = keep || sel.value || '__auto';
   const groups = (DB.groups||[]).filter(g=>majorOf(g)===m);
-  sel.innerHTML = '<option value="">— Бүлэггүй —</option>' + groups.map(g=>`<option value="${g.id}">${g.icon||'📁'} ${g.name}</option>`).join('');
+  sel.innerHTML =
+    '<option value="__auto">📁 Хавтасны нэрээр автоматаар</option>' +
+    '<option value="__new">➕ Шинэ бүлэг үүсгэх</option>' +
+    '<option value="">— Бүлэггүй —</option>' +
+    groups.map(g=>`<option value="${g.id}">${g.icon||'📁'} ${g.name}</option>`).join('');
+  sel.value = Array.from(sel.options).some(o=>o.value===prev) ? prev : '__auto';
+  onBulkGroupChange();
 }
-function bulkTitle(name){ return name.replace(/\.(docx|pptx)$/i,'').replace(/_/g,' ').trim(); }
-function setBulkFiles(list){
-  bulkFiles = Array.from(list||[]).filter(f=>/\.(docx|pptx)$/i.test(f.name) && !f.name.startsWith('~$'));
-  bulkFiles.sort((a,b)=>a.name.localeCompare(b.name,'mn'));
-  const box = document.getElementById('bulkList');
-  if(!bulkFiles.length){ box.style.display='block'; box.innerHTML='<div style="color:var(--red);">.docx эсвэл .pptx файл олдсонгүй</div>'; document.getElementById('bulkGo').disabled=true; return; }
+function onBulkGroupChange(){
+  const v = document.getElementById('bGroup').value;
+  document.getElementById('bNewGroup').style.display = v==='__new' ? 'block' : 'none';
+  const hint = {
+    '__auto': 'Файл байгаа хавтасны нэрээр бүлэг үүснэ (жишээ: "бүтэц" хавтас → "бүтэц" бүлэг). Байгаа бүлэг бол түүн рүү нэмнэ.',
+    '__new': 'Бүх файл энэ шинэ бүлэгт орно.',
+    '': 'Хичээлүүд бүлэггүй орно.'
+  }[v] ?? 'Бүх файл сонгосон бүлэгт орно.';
+  document.getElementById('bGroupHint').textContent = hint;
+  renderBulkList();
+}
+function bulkTitle(name){ return name.split('/').pop().replace(/\.(docx|pptx)$/i,'').replace(/_/g,' ').trim(); }
+function bulkFolderOf(rel){ const p = rel.split('/'); return p.length>=2 ? p[p.length-2] : ''; }
+function bulkGroupLabel(item){
+  const v = document.getElementById('bGroup').value;
+  if(v==='__auto') return bulkFolderOf(item.rel) || '— бүлэггүй —';
+  if(v==='__new') return document.getElementById('bNewGroup').value.trim() || 'шинэ бүлэг';
+  if(v==='') return '— бүлэггүй —';
+  const g = (DB.groups||[]).find(x=>String(x.id)===v); return g ? g.name : '';
+}
+function setBulkFiles(items, fromFolder){
+  bulkFiles = items.filter(x=>/\.(docx|pptx)$/i.test(x.file.name) && !x.file.name.startsWith('~$'));
+  bulkFiles.sort((a,b)=>a.rel.localeCompare(b.rel,'mn'));
+  if(fromFolder){ document.getElementById('bGroup').value='__auto'; onBulkGroupChange(); }
+  renderBulkList();
+}
+function renderBulkList(){
+  const box = document.getElementById('bulkList'), go = document.getElementById('bulkGo');
+  if(!box) return;
+  if(!bulkFiles.length){
+    box.style.display = box.innerHTML ? 'block' : 'none';
+    if(box.style.display==='block') box.innerHTML='<div style="color:var(--red);">.docx эсвэл .pptx файл олдсонгүй</div>';
+    go.disabled = true; return;
+  }
   box.style.display='block';
-  box.innerHTML = bulkFiles.map((f,i)=>`<div id="bulkRow${i}" style="display:flex;justify-content:space-between;gap:0.5rem;padding:0.25rem 0;border-bottom:1px solid var(--border);"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${bulkTitle(f.name)}</span><span id="bulkSt${i}" style="color:var(--muted);flex-shrink:0;">хүлээгдэж байна</span></div>`).join('');
-  const go = document.getElementById('bulkGo');
+  box.innerHTML = bulkFiles.map((x,i)=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.3rem 0;border-bottom:1px solid var(--border);">
+      <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${bulkTitle(x.rel)}</span>
+      <span style="flex-shrink:0;display:flex;gap:0.4rem;align-items:center;">
+        <span style="font-size:0.72rem;padding:0.1rem 0.45rem;border-radius:6px;background:rgba(139,92,246,0.15);color:#a78bfa;">📁 ${bulkGroupLabel(x)}</span>
+        <span id="bulkSt${i}" style="color:var(--muted);min-width:1.2rem;text-align:right;">·</span>
+      </span></div>`).join('');
   go.disabled = false; go.textContent = bulkFiles.length + ' хичээл импортлох';
+}
+async function onBulkDrop(ev){
+  ev.preventDefault();
+  document.getElementById('bulkDropZone').style.borderColor='var(--border)';
+  const items = Array.from(ev.dataTransfer.items||[]).map(it=>it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+  if(!items.length){ setBulkFiles(Array.from(ev.dataTransfer.files).map(f=>({file:f,rel:f.name})), false); return; }
+  const out = []; let hasDir = false;
+  async function walk(entry, path){
+    if(entry.isFile){ const f = await new Promise((res,rej)=>entry.file(res,rej)); out.push({file:f, rel: path + f.name}); }
+    else if(entry.isDirectory){
+      hasDir = true;
+      const reader = entry.createReader();
+      let batch;
+      do { batch = await new Promise((res,rej)=>reader.readEntries(res,rej)); for(const e of batch) await walk(e, path + entry.name + '/'); } while(batch.length);
+    }
+  }
+  for(const e of items) await walk(e, '');
+  setBulkFiles(out, hasDir);
 }
 async function extractLessonText(file){
   const buf = await file.arrayBuffer();
@@ -1970,30 +2031,46 @@ async function extractLessonText(file){
   }
   return out.join('\n\n');
 }
+function bulkEnsureGroup(name, major){
+  if(!name) return null;
+  if(!DB.groups) DB.groups = [];
+  const g = DB.groups.find(x=>majorOf(x)===major && normName(x.name)===normName(name));
+  if(g) return g.id;
+  if(!DB.nextGroupId) DB.nextGroupId = (DB.groups.reduce((m,x)=>Math.max(m,x.id||0),0))+1;
+  const id = DB.nextGroupId++;
+  DB.groups.push({id, name, icon:'📁', course: currentAdminLessonCourse||1, major});
+  return id;
+}
 async function runBulkImport(){
   if(!bulkFiles.length) return;
   const major = (currentUser && currentUser.major) || document.getElementById('bMajor').value;
-  const gId = document.getElementById('bGroup').value;
+  const mode = document.getElementById('bGroup').value;
+  if(mode==='__new' && !document.getElementById('bNewGroup').value.trim()){ alert('Шинэ бүлгийн нэрийг бичнэ үү'); return; }
   const go = document.getElementById('bulkGo'); go.disabled = true;
-  const existing = new Set(DB.lessons.filter(l=>majorOf(l)===major).map(l=>normName(l.title)));
-  let added = 0, skipped = 0, failed = 0;
+  const key = (t,g)=>normName(t)+'|'+(g||'');
+  const existing = new Set(DB.lessons.filter(l=>majorOf(l)===major).map(l=>key(l.title,l.groupId)));
+  let added=0, skipped=0, failed=0; const newGroups = new Set();
   for(let i=0;i<bulkFiles.length;i++){
-    const f = bulkFiles[i], st = document.getElementById('bulkSt'+i), title = bulkTitle(f.name);
+    const x = bulkFiles[i], st = document.getElementById('bulkSt'+i), title = bulkTitle(x.rel);
     go.textContent = `Уншиж байна… ${i+1}/${bulkFiles.length}`;
-    if(existing.has(normName(title))){ st.textContent='⏭ аль хэдийн байгаа'; st.style.color='var(--muted)'; skipped++; continue; }
-    st.textContent='⏳'; 
+    let gid = null;
+    if(mode==='__auto'){ const n = bulkFolderOf(x.rel); const before = (DB.groups||[]).length; gid = bulkEnsureGroup(n, major); if((DB.groups||[]).length>before) newGroups.add(n); }
+    else if(mode==='__new'){ const n = document.getElementById('bNewGroup').value.trim(); const before=(DB.groups||[]).length; gid = bulkEnsureGroup(n, major); if((DB.groups||[]).length>before) newGroups.add(n); }
+    else if(mode){ gid = parseInt(mode); }
+    if(existing.has(key(title,gid))){ st.textContent='⏭'; st.title='аль хэдийн байгаа'; skipped++; continue; }
+    st.textContent='⏳';
     try{
-      let text = await extractLessonText(f);
+      let text = await extractLessonText(x.file);
       if(text.length > 60000) text = text.slice(0,60000) + '\n\n…(үргэлжлэл нь эх файлд байна)';
-      const isPptx = /\.pptx$/i.test(f.name);
+      const isPptx = /\.pptx$/i.test(x.file.name);
       DB.lessons.push({id:DB.nextLessonId++, title, desc:'', content:text, course:currentAdminLessonCourse||1, major,
-        emoji: isPptx?'📊':'📄', fileName:f.name, groupId: gId?parseInt(gId):null, driveLink:'', linkType:''});
-      existing.add(normName(title));
-      st.textContent='✅'; st.style.color='var(--green)'; added++;
-    }catch(err){ st.textContent='❌ уншиж чадсангүй'; st.style.color='var(--red)'; failed++; }
+        emoji: isPptx?'📊':'📄', fileName:x.file.name, groupId: gid, driveLink:'', linkType:''});
+      existing.add(key(title,gid));
+      st.textContent='✅'; added++;
+    }catch(err){ st.textContent='❌'; st.title='уншиж чадсангүй'; failed++; }
   }
-  if(added) saveDB();
-  go.textContent = `Дууслаа: ${added} нэмэгдсэн` + (skipped?`, ${skipped} давхардсан`:'') + (failed?`, ${failed} алдаатай`:'');
+  if(added || newGroups.size) saveDB();
+  go.textContent = `Дууслаа: ${added} хичээл` + (newGroups.size?`, ${newGroups.size} шинэ бүлэг`:'') + (skipped?`, ${skipped} давхардсан`:'') + (failed?`, ${failed} алдаатай`:'');
   if(currentMajor !== major && !(currentUser && currentUser.major)) setMajor(major); else renderAdminLessons();
 }
 
