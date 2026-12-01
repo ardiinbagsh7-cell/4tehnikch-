@@ -9,15 +9,15 @@ let old = {};
 try { (JSON.parse(fs.readFileSync(MAN, 'utf8')).items || []).forEach(i => old[i.file] = i); } catch (e) {}
 const items = [];
 (function walk(dir) {
-  for (const name of fs.readdirSync(dir).sort((a, b) => a.localeCompare(b, 'mn'))) {
+  for (const name of fs.readdirSync(dir).sort((a, b) => a.localeCompare(b, 'mn', { numeric: true }))) {
     const full = path.join(dir, name);
     if (fs.statSync(full).isDirectory()) { walk(full); continue; }
     const ext = path.extname(name).toLowerCase();
     if (!EXT.has(ext) || name.startsWith('~$')) continue;
     const rel = 'files/' + path.relative(ROOT, full).split(path.sep).join('/');
     const parent = path.basename(path.dirname(full));
-    const folder = path.dirname(full) === ROOT ? 'Бусад' : parent;
-    let title = name.slice(0, -ext.length).replace(/_/g, ' ').replace(/\s*\(\d+\)$/, '').trim();
+    const folder = path.dirname(full) === ROOT ? 'Бусад' : parent.replace(/\s+/g, ' ').trim();
+    let title = name.slice(0, -ext.length).replace(/_/g, ' ').replace(/\s*\(\d+\)$/, '').replace(/\s+/g, ' ').replace(/\s+([,.])/g, '$1').trim();
     title = title.charAt(0).toUpperCase() + title.slice(1);
     const prev = old[rel];
     items.push({ folder: prev ? prev.folder : folder, title: prev ? prev.title : title, file: rel, size: fs.statSync(full).size });
