@@ -3,6 +3,12 @@
  "items": [
   {
    "folder": "бүтэц",
+   "title": "Асаалтын системийн бүтэц",
+   "file": "files/butets/asaaltyn-sistemiin-butets.pdf",
+   "size": 138783
+  },
+  {
+   "folder": "бүтэц",
    "title": "Асаалтын системийн бүтэц, ажиллагааны тайлбар",
    "file": "files/butets/asaaltyn-system-taillbar.pdf",
    "size": 47205
@@ -15,27 +21,9 @@
   },
   {
    "folder": "бүтэц",
-   "title": "Хамаарах ба үл хамаарах тэнхлэг",
-   "file": "files/butets/hamaarah-ul-hamaarah-tenhleg.pdf",
-   "size": 25269
-  },
-  {
-   "folder": "бүтэц",
-   "title": "Хамаарах ба үл хамаарах тэнхлэгийн дэлгэрэнгүй",
-   "file": "files/butets/hamaarah-ul-hamaarah-tenhleg-delgerengui.pdf",
-   "size": 43000
-  },
-  {
-   "folder": "бүтэц",
    "title": "Авцуулах холбооны бүтэц",
    "file": "files/butets/avtsuulah-holboony-butets.pdf",
    "size": 250190
-  },
-  {
-   "folder": "бүтэц",
-   "title": "Асаалтын системийн бүтэц",
-   "file": "files/butets/asaaltyn-sistemiin-butets.pdf",
-   "size": 138783
   },
   {
    "folder": "бүтэц",
@@ -69,6 +57,54 @@
   },
   {
    "folder": "бүтэц",
+   "title": "Хамаарах ба үл хамаарах тэнхлэгийн бүтэц",
+   "file": "files/butets/hamaarah-ba-ul-hamaarah-tenhlegiin-butets.pdf",
+   "size": 268870
+  },
+  {
+   "folder": "бүтэц",
+   "title": "Хамаарах ба үл хамаарах тэнхлэгийн дэлгэрэнгүй",
+   "file": "files/butets/hamaarah-ul-hamaarah-tenhleg-delgerengui.pdf",
+   "size": 43000
+  },
+  {
+   "folder": "бүтэц",
+   "title": "Хамаарах ба үл хамаарах тэнхлэг",
+   "file": "files/butets/hamaarah-ul-hamaarah-tenhleg.pdf",
+   "size": 25269
+  },
+  {
+   "folder": "бүтэц",
+   "title": "Хийн хуваарилах механизм",
+   "file": "files/butets/hiin-huvaarilah-mehanizm.pdf",
+   "size": 114911
+  },
+  {
+   "folder": "бүтэц",
+   "title": "Хөдөлгүүрийн тосолгооны бодис",
+   "file": "files/butets/hudulguuriin-tosolgoony-bodis.pdf",
+   "size": 391474
+  },
+  {
+   "folder": "бүтэц",
+   "title": "Хөргөлтийн систем",
+   "file": "files/butets/hurgultiin-sistem-1.pdf",
+   "size": 4280454
+  },
+  {
+   "folder": "бүтэц",
+   "title": "Хөргөлтийн системийн бүтэц",
+   "file": "files/butets/hurgultiin-sistemiin-butets.pdf",
+   "size": 28130
+  },
+  {
+   "folder": "бүтэц",
+   "title": "Жолоо",
+   "file": "files/butets/joloo.pdf",
+   "size": 203534
+  },
+  {
+   "folder": "бүтэц",
    "title": "Кардан ба хагас голын бүтэц",
    "file": "files/butets/kardan-ba-hagas-golyn-butets.pdf",
    "size": 234408
@@ -92,66 +128,6 @@
    "size": 30174
   },
   {
-   "folder": "бүтэц",
-   "title": "Хамаарах ба үл хамаарах тэнхлэгийн бүтэц",
-   "file": "files/butets/hamaarah-ba-ul-hamaarah-tenhlegiin-butets.pdf",
-   "size": 268870
-  },
-  {
-   "folder": "бүтэц",
-   "title": "Хийн хуваарилах механизм",
-   "file": "files/butets/hiin-huvaarilah-mehanizm.pdf",
-   "size": 114911
-  },
-  {
-   "folder": "бүтэц",
-   "title": "Хөдөлгүүрийн тосолгооны бодис",
-   "file": "files/butets/hudulguuriin-tosolgoony-bodis.pdf",
-   "size": 391474
-  },
-  {
-   "folder": "бүтэц",
-   "title": "Хөргөлтийн системийн бүтэц",
-   "file": "files/butets/hurgultiin-sistemiin-butets.pdf",
-   "size": 28130
-  },
-  {
-   "folder": "бүтэц",
-   "title": "Жолоо",
-   "file": "files/butets/joloo.pdf",
-   "size": 203534
-  },
-  {
-   "folder": "бүтэц",
-   "title": "Хөргөлтийн систем",
-   "file": "files/butets/hurgultiin-sistem-1.pdf",
-   "size": 4280454
-  },
-  {
-   "folder": "хөдөлгүүр",
-   "title": "Засварын дараах үзлэг хийж",
-   "file": "files/hudulguur/zasvaryn-daraah-uzleg-hiij.pdf",
-   "size": 170891
-  },
-  {
-   "folder": "хөдөлгүүр",
-   "title": "Засварын дараах үзлэгийг хийж",
-   "file": "files/hudulguur/zasvaryn-daraah-uzlegiig-hiij.pdf",
-   "size": 30532
-  },
-  {
-   "folder": "хөдөлгүүр",
-   "title": "Механизмын тохиргоог хийж хөдөлгүүрийг асааж ажиллагааг шалгах",
-   "file": "files/hudulguur/mehanizmyn-tohirgoog-hiij-hudulguuriig-asaaj-ajillagaag-shalgah.pdf",
-   "size": 272562
-  },
-  {
-   "folder": "хөдөлгүүр",
-   "title": "Тахир гол",
-   "file": "files/hudulguur/tahir-gol.pdf",
-   "size": 22447
-  },
-  {
    "folder": "хөдөлгүүр",
    "title": "Хий хуваарилах механизмд оношлогоо хийх",
    "file": "files/hudulguur/hii-huvaarilah-mehanizmd-onoshlogoo-hiih.pdf",
@@ -159,9 +135,21 @@
   },
   {
    "folder": "хөдөлгүүр",
+   "title": "Хөдөлгүүрээс системүүд болон агрегатуудын эд анги",
+   "file": "files/hudulguur/hudulguurees-sistemuud-bolon-agregatuudyn-ed-angi.pdf",
+   "size": 343887
+  },
+  {
+   "folder": "хөдөлгүүр",
    "title": "Хөдөлгүүрийг өргөгч ашиглан автомашинаас гаргаж авах",
    "file": "files/hudulguur/hudulguuriig-urgugch-ashiglan-avtomashinaas-gargaj-avah.pdf",
    "size": 162907
+  },
+  {
+   "folder": "хөдөлгүүр",
+   "title": "Хөдөлгүүрийн хөргөх шингэн ба тосыг юүлэх",
+   "file": "files/hudulguur/hudulguuriin-hurguh-shingen-ba-tosyg-yuuleh.pdf",
+   "size": 152339
   },
   {
    "folder": "хөдөлгүүр",
@@ -195,33 +183,45 @@
   },
   {
    "folder": "хөдөлгүүр",
-   "title": "Хөдөлгүүрийн түлшний болон хорт бодисын хяналтын системийн эд ангиудын тохиргоо хийх",
-   "file": "files/hudulguur/hudulguuriin-tulshnii-bolon-hort-bodisyn-hyanaltyn-sistemiin-ed-angiudyn-tohirgo.pdf",
-   "size": 42985
-  },
-  {
-   "folder": "хөдөлгүүр",
    "title": "Хөдөлгүүрийн түлшний болон хорт бодисын хяналтын системийн эд ангиудын элэгдэл гэмтлийг тодорхойлох",
    "file": "files/hudulguur/hudulguuriin-tulshnii-bolon-hort-bodisyn-hyanaltyn-sistemiin-ed-angiudyn-elegdel.pdf",
    "size": 43713
   },
   {
    "folder": "хөдөлгүүр",
-   "title": "Хөдөлгүүрийн хөргөх шингэн ба тосыг юүлэх",
-   "file": "files/hudulguur/hudulguuriin-hurguh-shingen-ba-tosyg-yuuleh.pdf",
-   "size": 152339
-  },
-  {
-   "folder": "хөдөлгүүр",
-   "title": "Хөдөлгүүрээс системүүд болон агрегатуудын эд анги",
-   "file": "files/hudulguur/hudulguurees-sistemuud-bolon-agregatuudyn-ed-angi.pdf",
-   "size": 343887
+   "title": "Хөдөлгүүрийн түлшний болон хорт бодисын хяналтын системийн эд ангиудын тохиргоо хийх",
+   "file": "files/hudulguur/hudulguuriin-tulshnii-bolon-hort-bodisyn-hyanaltyn-sistemiin-ed-angiudyn-tohirgo.pdf",
+   "size": 42985
   },
   {
    "folder": "хөдөлгүүр",
    "title": "Хөргөх шингэн болон тосыг хөдөлгүүрт хийн асааж шалгах",
    "file": "files/hudulguur/hurguh-shingen-bolon-tosyg-hudulguurt-hiin-asaaj-shalgah.pdf",
    "size": 155332
+  },
+  {
+   "folder": "хөдөлгүүр",
+   "title": "Механизмын тохиргоог хийж хөдөлгүүрийг асааж ажиллагааг шалгах",
+   "file": "files/hudulguur/mehanizmyn-tohirgoog-hiij-hudulguuriig-asaaj-ajillagaag-shalgah.pdf",
+   "size": 272562
+  },
+  {
+   "folder": "хөдөлгүүр",
+   "title": "Тахир гол",
+   "file": "files/hudulguur/tahir-gol.pdf",
+   "size": 22447
+  },
+  {
+   "folder": "хөдөлгүүр",
+   "title": "Засварын дараах үзлэг хийж",
+   "file": "files/hudulguur/zasvaryn-daraah-uzleg-hiij.pdf",
+   "size": 170891
+  },
+  {
+   "folder": "хөдөлгүүр",
+   "title": "Засварын дараах үзлэгийг хийж",
+   "file": "files/hudulguur/zasvaryn-daraah-uzlegiig-hiij.pdf",
+   "size": 30532
   }
  ]
 }

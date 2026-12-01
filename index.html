@@ -1014,7 +1014,7 @@ tr:hover td{background:rgba(255,255,255,0.02);}
   <div class="modal">
     <button class="modal-close" onclick="closeModal('siteImportModal')">✕</button>
     <h2>🌐 Сайт дээрх файлаас импортлох</h2>
-    <p style="color:var(--muted);font-size:0.85rem;margin:-0.3rem 0 1rem;">Сайттай хамт байршсан PDF хичээлүүд. Сурагч хичээлээ нээхэд файл нь зураг, хүснэгттэйгээ сайт дотор шууд харагдана.</p>
+    <p style="color:var(--muted);font-size:0.85rem;margin:-0.3rem 0 1rem;">Сайтын <b>files</b> хавтсанд байгаа PDF, Word, PowerPoint, Excel хичээлүүд. Сурагч хичээлээ нээхэд файл нь зураг, хүснэгттэйгээ сайт дотор шууд харагдана.</p>
     <div class="form-group">
       <label>Анги (мэргэжил)</label>
       <select id="siMajor">
@@ -1990,7 +1990,7 @@ function runSiteImport(){
       same.fileUrl = it.file; linked++; return;   // текстээр орсон хичээлд файлыг холбоно
     }
     DB.lessons.push({id:DB.nextLessonId++, title:it.title, desc:'', content:'', course:currentAdminLessonCourse||1, major,
-      emoji:'📕', fileName: it.file.split('/').pop(), fileUrl: it.file, groupId: gid, driveLink:'', linkType:''});
+      emoji:({pdf:'📕',docx:'📄',pptx:'📊',xlsx:'📗'})[fileExt(it.file)]||'📎', fileName: it.file.split('/').pop(), fileUrl: it.file, groupId: gid, driveLink:'', linkType:''});
     added++;
   });
   const newGroups = (DB.groups||[]).length - before;
@@ -2014,12 +2014,73 @@ function loadPdfJs(){
   });
   return _pdfjsPromise;
 }
+// ===== САЙТ ДОТОР ФАЙЛ ХАРУУЛАГЧ: PDF, Word, PowerPoint, Excel =====
+function fileExt(url){ return (String(url).split('?')[0].split('.').pop()||'').toLowerCase(); }
+function fileAbsUrl(url){ return new URL(url.split('/').map(encodeURIComponent).join('/'), location.href).href; }
+let _docxPromise = null;
+function loadDocxPreview(){
+  if(window.docx && window.docx.renderAsync) return Promise.resolve(window.docx);
+  if(_docxPromise) return _docxPromise;
+  _docxPromise = new Promise((res,rej)=>{
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/docx-preview@0.3.2/dist/docx-preview.min.js';
+    sc.onload = ()=>res(window.docx);
+    sc.onerror = ()=>{ _docxPromise = null; rej(new Error('docx-preview ачаалсангүй')); };
+    document.head.appendChild(sc);
+  });
+  return _docxPromise;
+}
+async function renderDocxInto(el, url){
+  const token = ++_pdfToken;
+  const status = el.querySelector('.pdf-status'), pages = el.querySelector('.pdf-pages');
+  try{
+    status.textContent = 'Word файл нээж байна…';
+    const [lib, blob] = await Promise.all([loadDocxPreview(), fetch(fileAbsUrl(url)).then(r=>{ if(!r.ok) throw new Error(r.status); return r.blob(); })]);
+    if(token !== _pdfToken) return;
+    const holder = document.createElement('div');           // жинхэнэ хэмжээгээр зурна
+    holder.style.cssText = 'transform-origin:0 0;width:max-content;';
+    const frame = document.createElement('div');            // багтаахын тулд жижигрүүлнэ
+    frame.style.cssText = 'overflow:hidden;border-radius:8px;';
+    frame.appendChild(holder); pages.appendChild(frame);
+    await lib.renderAsync(blob, holder, null, {inWrapper:true, breakPages:true, ignoreWidth:false, experimental:true, renderHeaders:true, renderFooters:true});
+    const fit = ()=>{
+      const w = holder.scrollWidth || 1, avail = pages.clientWidth || el.clientWidth || w;
+      const k = Math.min(1, avail / w);
+      holder.style.transform = `scale(${k})`;
+      frame.style.height = Math.ceil(holder.scrollHeight * k) + 'px';
+    };
+    fit(); setTimeout(fit, 300);
+    window.addEventListener('resize', fit);
+    status.textContent = 'Word файл';
+  }catch(err){
+    status.textContent = 'Файлыг энд харуулж чадсангүй. "Татаж авах" товчийг дарна уу.';
+    status.style.color = 'var(--red)';
+  }
+}
+function renderOfficeInto(el, url){
+  _pdfToken++;
+  const status = el.querySelector('.pdf-status'), pages = el.querySelector('.pdf-pages');
+  const ext = fileExt(url);
+  const w = pages.clientWidth || 600;
+  const h = ext==='pptx' ? Math.round(w*0.5625)+48 : 520;
+  const src = 'https://view.officeapps.live.com/op/embed.aspx?src=' + encodeURIComponent(fileAbsUrl(url));
+  pages.innerHTML = `<iframe src="${src}" style="width:100%;height:${h}px;border:0;border-radius:8px;background:#fff;" allowfullscreen></iframe>`;
+  status.textContent = ext==='pptx' ? 'PowerPoint слайд' : 'Excel хүснэгт';
+}
+function renderFileInto(el, url){
+  const ext = fileExt(url);
+  if(ext==='pdf') return renderPdfInto(el, url);
+  if(ext==='docx') return renderDocxInto(el, url);
+  if(ext==='pptx' || ext==='xlsx') return renderOfficeInto(el, url);
+  el.querySelector('.pdf-status').textContent = 'Энэ төрлийн файлыг "Татаж авах" товчоор нээнэ үү.';
+}
+
 async function renderPdfInto(el, url){
   const token = ++_pdfToken;
   const status = el.querySelector('.pdf-status'), pages = el.querySelector('.pdf-pages');
   try{
     const pdfjs = await loadPdfJs();
-    const pdf = await pdfjs.getDocument(url).promise;
+    const pdf = await pdfjs.getDocument(fileAbsUrl(url)).promise;
     const width = Math.max(280, pages.clientWidth || el.clientWidth || 600);
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     for(let n=1; n<=pdf.numPages; n++){
@@ -2409,7 +2470,7 @@ function openLessonDetail(lid){
     mediaHtml = `<div id="pdfViewer" style="margin-bottom:1.2rem;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.6rem;">
           <span class="pdf-status" style="font-size:0.8rem;color:var(--muted);">Файл нээж байна…</span>
-          <a href="${l.fileUrl}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:0.4rem;background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.25);border-radius:8px;padding:0.4rem 0.8rem;font-size:0.82rem;color:var(--blue);text-decoration:none;">📂 Шинэ цонхонд нээх ↗</a>
+          <a href="${fileAbsUrl(l.fileUrl)}" target="_blank" rel="noopener" ${fileExt(l.fileUrl)==='pdf'?'':'download'} style="display:inline-flex;align-items:center;gap:0.4rem;background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.25);border-radius:8px;padding:0.4rem 0.8rem;font-size:0.82rem;color:var(--blue);text-decoration:none;">${fileExt(l.fileUrl)==='pdf'?'📂 Шинэ цонхонд нээх ↗':'⬇️ Татаж авах'}</a>
         </div>
         <div class="pdf-pages" style="display:grid;gap:0.8rem;"></div>
       </div>`;
@@ -2465,7 +2526,7 @@ function openLessonDetail(lid){
     })()}`;
   document.querySelectorAll('#studentApp .panel').forEach(p=>p.classList.remove('active'));
   document.getElementById('sp-lessonDetail').classList.add('active');
-  if(l.fileUrl){ const v = document.getElementById('pdfViewer'); if(v) renderPdfInto(v, l.fileUrl); } else { _pdfToken++; }
+  if(l.fileUrl){ const v = document.getElementById('pdfViewer'); if(v) renderFileInto(v, l.fileUrl); } else { _pdfToken++; }
   document.querySelectorAll('#studentSidebar .nav-item').forEach(b=>b.classList.remove('active'));
   document.querySelector('#studentSidebar .nav-item').classList.add('active');
 }
