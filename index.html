@@ -721,6 +721,7 @@ tr:hover td{background:rgba(255,255,255,0.02);}
         <div class="topbar">
           <h2>Хичээлүүд</h2>
           <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <button class="btn-sm btn-ghost" onclick="openSiteImport()">🌐 Сайт дээрх файлаас</button>
             <button class="btn-sm btn-ghost" onclick="openBulkImport()">📥 Олноор импортлох</button>
             <button class="btn-sm btn-accent" onclick="openAddLesson()">➕ Хичээл нэмэх</button>
           </div>
@@ -1005,6 +1006,29 @@ tr:hover td{background:rgba(255,255,255,0.02);}
       <input type="text" id="newClassGroup" placeholder="1А"/>
     </div>
     <button class="btn btn-accent" onclick="addStudent()">Нэмэх</button>
+  </div>
+</div>
+
+<!-- Import from files hosted on the site -->
+<div class="modal-overlay" id="siteImportModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('siteImportModal')">✕</button>
+    <h2>🌐 Сайт дээрх файлаас импортлох</h2>
+    <p style="color:var(--muted);font-size:0.85rem;margin:-0.3rem 0 1rem;">Сайттай хамт байршсан PDF хичээлүүд. Сурагч хичээлээ нээхэд файл нь зураг, хүснэгттэйгээ сайт дотор шууд харагдана.</p>
+    <div class="form-group">
+      <label>Анги (мэргэжил)</label>
+      <select id="siMajor">
+        <option value="atm">АТМ</option>
+        <option value="haat">ХААТ</option>
+        <option value="cook">Тогооч</option>
+        <option value="elec">Цахилгаан</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Хавтас (бүлэг болж орно)</label>
+      <div id="siFolders" style="display:grid;gap:0.4rem;"></div>
+    </div>
+    <button class="btn btn-accent" id="siGo" onclick="runSiteImport()" disabled>Импортлох</button>
   </div>
 </div>
 
@@ -1925,6 +1949,98 @@ function convertDriveLink(url, type){
   return m ? `https://drive.google.com/file/d/${m[1]}/preview` : url;
 }
 
+// ===== САЙТ ДЭЭРХ ФАЙЛААС ИМПОРТЛОХ (files/manifest.json) =====
+let siteManifest = null;
+async function openSiteImport(){
+  const ms = document.getElementById('siMajor');
+  ms.value = currentMajor; ms.disabled = !!(currentUser && currentUser.major);
+  const box = document.getElementById('siFolders'), go = document.getElementById('siGo');
+  go.disabled = true; go.textContent = 'Импортлох';
+  box.innerHTML = '<div style="color:var(--muted);font-size:0.85rem;">⏳ Файлын жагсаалт уншиж байна…</div>';
+  openModal('siteImportModal');
+  try{
+    const r = await fetch('files/manifest.json', {cache:'no-store'});
+    if(!r.ok) throw new Error(r.status);
+    siteManifest = await r.json();
+  }catch(e){
+    box.innerHTML = '<div style="color:var(--red);font-size:0.85rem;">Сайт дээр файл олдсонгүй (files/manifest.json). Файлуудыг push, vercel --prod хийсэн эсэхийг шалгана уу.</div>';
+    return;
+  }
+  const folders = {};
+  (siteManifest.items||[]).forEach(it=>{ (folders[it.folder] = folders[it.folder] || []).push(it); });
+  const names = Object.keys(folders);
+  box.innerHTML = names.map((f,i)=>`<label style="display:flex;align-items:center;gap:0.6rem;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:0.6rem 0.8rem;cursor:pointer;text-transform:none;letter-spacing:0;font-size:0.9rem;color:var(--text);">
+      <input type="checkbox" class="siChk" value="${i}" checked style="width:18px;height:18px;accent-color:var(--accent);"/>
+      <span style="flex:1;">📁 ${f}</span><span style="color:var(--muted);font-size:0.8rem;">${folders[f].length} файл</span></label>`).join('');
+  box.dataset.names = JSON.stringify(names);
+  go.disabled = !names.length; go.textContent = 'Импортлох';
+}
+function runSiteImport(){
+  if(!siteManifest) return;
+  const major = (currentUser && currentUser.major) || document.getElementById('siMajor').value;
+  const names = JSON.parse(document.getElementById('siFolders').dataset.names||'[]');
+  const chosen = new Set(Array.from(document.querySelectorAll('.siChk:checked')).map(c=>names[parseInt(c.value)]));
+  if(!chosen.size){ alert('Дор хаяж нэг хавтас сонгоно уу'); return; }
+  let added=0, linked=0, skipped=0; const before = (DB.groups||[]).length;
+  (siteManifest.items||[]).filter(it=>chosen.has(it.folder)).forEach(it=>{
+    const gid = bulkEnsureGroup(it.folder, major);
+    const same = DB.lessons.find(l=>majorOf(l)===major && l.groupId===gid && normName(l.title)===normName(it.title));
+    if(same){
+      if(same.fileUrl===it.file){ skipped++; return; }
+      same.fileUrl = it.file; linked++; return;   // текстээр орсон хичээлд файлыг холбоно
+    }
+    DB.lessons.push({id:DB.nextLessonId++, title:it.title, desc:'', content:'', course:currentAdminLessonCourse||1, major,
+      emoji:'📕', fileName: it.file.split('/').pop(), fileUrl: it.file, groupId: gid, driveLink:'', linkType:''});
+    added++;
+  });
+  const newGroups = (DB.groups||[]).length - before;
+  if(added || linked || newGroups) saveDB();
+  const go = document.getElementById('siGo'); go.disabled = true;
+  go.textContent = `Дууслаа: ${added} шинэ хичээл` + (linked?`, ${linked} хичээлд файл холбогдсон`:'') + (newGroups?`, ${newGroups} шинэ бүлэг`:'') + (skipped?`, ${skipped} аль хэдийн байгаа`:'');
+  if(currentMajor !== major && !(currentUser && currentUser.major)) setMajor(major); else renderAdminLessons();
+}
+
+// ===== САЙТ ДОТОР PDF ХАРУУЛАГЧ (PDF.js) =====
+let _pdfjsPromise = null, _pdfToken = 0;
+function loadPdfJs(){
+  if(window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if(_pdfjsPromise) return _pdfjsPromise;
+  _pdfjsPromise = new Promise((res,rej)=>{
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    sc.onload = ()=>{ window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; res(window.pdfjsLib); };
+    sc.onerror = ()=>{ _pdfjsPromise = null; rej(new Error('PDF.js ачаалсангүй')); };
+    document.head.appendChild(sc);
+  });
+  return _pdfjsPromise;
+}
+async function renderPdfInto(el, url){
+  const token = ++_pdfToken;
+  const status = el.querySelector('.pdf-status'), pages = el.querySelector('.pdf-pages');
+  try{
+    const pdfjs = await loadPdfJs();
+    const pdf = await pdfjs.getDocument(url).promise;
+    const width = Math.max(280, pages.clientWidth || el.clientWidth || 600);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    for(let n=1; n<=pdf.numPages; n++){
+      if(token !== _pdfToken) return;            // өөр хичээл нээгдсэн
+      status.textContent = `Хуудас ${n}/${pdf.numPages} ачааллаж байна…`;
+      const page = await pdf.getPage(n);
+      const vp1 = page.getViewport({scale:1});
+      const vp = page.getViewport({scale: (width / vp1.width) * dpr});
+      const c = document.createElement('canvas');
+      c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      c.style.cssText = 'width:100%;height:auto;display:block;background:#fff;border-radius:6px;box-shadow:0 2px 12px rgba(0,0,0,0.35);';
+      pages.appendChild(c);
+      await page.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
+    }
+    status.textContent = `${pdf.numPages} хуудас`;
+  }catch(err){
+    status.innerHTML = 'Файлыг энд харуулж чадсангүй. Доорх "Шинэ цонхонд нээх" товчийг дарна уу.';
+    status.style.color = 'var(--red)';
+  }
+}
+
 // ===== ХИЧЭЭЛ ОЛНООР ИМПОРТЛОХ (бүлгээр) =====
 let bulkFiles = [];   // [{file, rel}]
 function openBulkImport(){
@@ -2289,7 +2405,15 @@ function openLessonDetail(lid){
   const alreadyRated = DB.ratings.find(r=>r.studentId===currentUser.id&&r.lessonId===lid);
 
   let mediaHtml = '';
-  if(l.driveLink){
+  if(l.fileUrl){
+    mediaHtml = `<div id="pdfViewer" style="margin-bottom:1.2rem;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.6rem;">
+          <span class="pdf-status" style="font-size:0.8rem;color:var(--muted);">Файл нээж байна…</span>
+          <a href="${l.fileUrl}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:0.4rem;background:rgba(59,130,246,0.12);border:1px solid rgba(59,130,246,0.25);border-radius:8px;padding:0.4rem 0.8rem;font-size:0.82rem;color:var(--blue);text-decoration:none;">📂 Шинэ цонхонд нээх ↗</a>
+        </div>
+        <div class="pdf-pages" style="display:grid;gap:0.8rem;"></div>
+      </div>`;
+  } else if(l.driveLink){
     if(l.linkType==='slides'){
       mediaHtml = `<div style="border-radius:12px;overflow:hidden;margin-bottom:1.5rem;box-shadow:0 4px 20px rgba(0,0,0,0.4);">
         <iframe src="${l.driveLink}" width="100%" height="480" frameborder="0" allowfullscreen="true" style="display:block;"></iframe>
@@ -2310,10 +2434,12 @@ function openLessonDetail(lid){
     <h2>${l.emoji} ${l.title}</h2>
     <p class="desc">${l.desc}</p>
     ${mediaHtml}
-    <div style="margin-bottom:1.5rem;">
-      <div style="font-size:0.78rem;color:var(--muted);margin-bottom:0.3rem;text-transform:uppercase;letter-spacing:0.5px;font-weight:700;">Агуулга</div>
-      <p style="font-size:0.9rem;line-height:1.7;color:var(--text);">${l.content||'Агуулга оруулаагүй байна.'}</p>
-    </div>
+    ${(l.fileUrl && !l.content) ? '' : `<div style="margin-bottom:1.5rem;">
+      <div style="font-size:0.78rem;color:var(--muted);margin-bottom:0.3rem;text-transform:uppercase;letter-spacing:0.5px;font-weight:700;">${l.fileUrl?'Текст хувилбар':'Агуулга'}</div>
+      ${l.fileUrl
+        ? `<details><summary style="cursor:pointer;color:var(--muted);font-size:0.85rem;">Харах</summary><p style="font-size:0.9rem;line-height:1.7;color:var(--text);white-space:pre-wrap;margin-top:0.5rem;">${l.content}</p></details>`
+        : `<p style="font-size:0.9rem;line-height:1.7;color:var(--text);white-space:pre-wrap;">${l.content||'Агуулга оруулаагүй байна.'}</p>`}
+    </div>`}
     ${alreadyRated
       ? `<div class="rating-section"><h3>✅ Та энэ хичээлийг үнэлсэн байна</h3>
           <div style="color:var(--gold);font-size:1.4rem;">${'★'.repeat(alreadyRated.score)}${'☆'.repeat(5-alreadyRated.score)}</div>
@@ -2339,6 +2465,7 @@ function openLessonDetail(lid){
     })()}`;
   document.querySelectorAll('#studentApp .panel').forEach(p=>p.classList.remove('active'));
   document.getElementById('sp-lessonDetail').classList.add('active');
+  if(l.fileUrl){ const v = document.getElementById('pdfViewer'); if(v) renderPdfInto(v, l.fileUrl); } else { _pdfToken++; }
   document.querySelectorAll('#studentSidebar .nav-item').forEach(b=>b.classList.remove('active'));
   document.querySelector('#studentSidebar .nav-item').classList.add('active');
 }
