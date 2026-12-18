@@ -2766,25 +2766,25 @@ function hasKey(q){
 }
 function computeQuizResult(quiz, answers, manual){
   answers = answers || {}; manual = manual || {};
-  let score = 0, pending = false, waitTeacher = 0, waitKey = 0;
+  let score = 0, pending = false, waitTeacher = 0, waitKey = 0, total = 0;
   quiz.questions.forEach((q,i)=>{
-    const t = qType(q), a = answers[i];
+    const t = qType(q), a = answers[i], pts = Number(q.points)||1;
+    total += pts;
     if(t==='choice'){
       if(!hasKey(q)){ pending = true; waitKey++; return; }
-      if(a!==undefined && a!==null && Number(a)===Number(q.correct)) score += 1;
+      if(a!==undefined && a!==null && Number(a)===Number(q.correct)) score += pts;
     } else if(t==='match'){
       if(!hasKey(q)){ pending = true; waitKey++; return; }
       const n = (q.left||[]).length || 1; let ok = 0;
       (q.left||[]).forEach((_,li)=>{ if(a && a[li]!==undefined && a[li]!==null && Number(a[li])===Number(q.key[li])) ok++; });
-      score += ok/n;
+      score += pts*ok/n;
     } else {
       const m = manual[i];
-      if(m!==undefined && m!==null) score += Number(m);
+      if(m!==undefined && m!==null) score += pts*Number(m);
       else if(a && String(a).trim()){ pending = true; waitTeacher++; }
     }
   });
-  const total = quiz.questions.length;
-  return {score: Math.round(score*10)/10, total, pct: Math.round(score/total*100), pending, waitTeacher, waitKey};
+  return {score: Math.round(score*10)/10, total, pct: total ? Math.round(score/total*100) : 0, pending, waitTeacher, waitKey};
 }
 function gColor(g){ return g.pending ? 'var(--gold)' : (g.pct>=60?'var(--green)':'var(--red)'); }
 function gScore(g){ return g.pending ? '⏳ Шалгагдаж байна' : `${fmtNum(g.score)}/${g.total} (${g.pct}%)`; }
@@ -2792,7 +2792,7 @@ function quizImg(url, maxH){ return url ? `<img src="${fileAbsUrl(url)}" alt="" 
 
 function renderQuizQuestion(q, i){
   const t = qType(q);
-  const head = `<div style="display:inline-block;background:var(--accent);color:#fff;font-weight:700;border-radius:6px;padding:0.15rem 0.6rem;font-size:0.8rem;margin-bottom:0.7rem;">Асуулт ${i+1}${t==='text'?' • бичиж хариулна':t==='match'?' • харгалзуулна':''}</div>`;
+  const head = `<div style="display:inline-block;background:var(--accent);color:#fff;font-weight:700;border-radius:6px;padding:0.15rem 0.6rem;font-size:0.8rem;margin-bottom:0.7rem;">Асуулт ${i+1}${t==='text'?' • бичиж хариулна':t==='match'?' • харгалзуулна':''}${q.points&&Number(q.points)!==1?' • '+q.points+' оноо':''}</div>`;
   let body = '';
   if(t==='choice'){
     body = (q.options||[]).map((o,j)=> o ? `
@@ -2919,11 +2919,11 @@ function openGrading(lessonId, quizId, sid){
       ans = (a && String(a).trim()) ? `<div style="white-space:pre-wrap;background:var(--bg,#111);border:1px solid var(--border);border-radius:8px;padding:0.6rem;">${escH(a)}</div>` : '<i style="color:var(--muted)">хариулаагүй (0 оноо)</i>';
       const cur = manual[i];
       mark = (a && String(a).trim()) ? `<div style="display:flex;gap:0.4rem;margin-top:0.5rem;flex-wrap:wrap;">
-        ${[[1,'✓ Зөв (1)'],[0.5,'½ Хагас'],[0,'✗ Буруу (0)']].map(([v,l])=>`<label style="display:flex;align-items:center;gap:0.3rem;border:1px solid var(--border);border-radius:8px;padding:0.35rem 0.6rem;cursor:pointer;text-transform:none;letter-spacing:0;font-size:0.82rem;color:var(--text);">
+        ${[[1,'✓ Зөв'],[0.5,'½ Хагас'],[0,'✗ Буруу']].map(([v,l])=>`<label style="display:flex;align-items:center;gap:0.3rem;border:1px solid var(--border);border-radius:8px;padding:0.35rem 0.6rem;cursor:pointer;text-transform:none;letter-spacing:0;font-size:0.82rem;color:var(--text);">
           <input type="radio" name="mk_${i}" value="${v}" ${cur!==undefined&&cur!==null&&Number(cur)===v?'checked':''} style="accent-color:var(--accent);"/> ${l}</label>`).join('')}</div>` : '';
     }
     return `<div style="border:1px solid var(--border);border-radius:10px;padding:0.8rem;margin-bottom:0.6rem;background:var(--surface);">
-      <div style="font-size:0.85rem;font-weight:700;margin-bottom:0.3rem;">${i+1}. ${escH(q.q)}</div>${q.img?quizImg(q.img,140):''}
+      <div style="font-size:0.85rem;font-weight:700;margin-bottom:0.3rem;">${i+1}. ${escH(q.q)} <span style="color:var(--muted);font-weight:400;">(${Number(q.points)||1} оноо)</span></div>${q.img?quizImg(q.img,140):''}
       <div style="font-size:0.88rem;">${ans}</div><div style="font-size:0.82rem;margin-top:0.3rem;">${t==='text'?mark:mark}</div></div>`;
   }).join('');
   document.getElementById('qtBody').innerHTML = `<div style="margin-bottom:0.8rem;font-weight:700;">👤 ${st?escH(st.lastName+' '+st.firstName):'?'} <span style="color:var(--muted);font-weight:400;font-size:0.85rem;">• ${g.date||''}</span></div>${items}
@@ -2962,7 +2962,7 @@ function openAddQuiz(){
   let html = '';
   courses.forEach(c=>{
     const courseGroups = MG();
-    const courseLessons = ML();
+    const courseLessons = ML().filter(l=>!l.quizHub);
     if(!courseLessons.length) return;
 
     // Бүлэг бүрийн хичээлүүд
@@ -2986,7 +2986,7 @@ function openAddQuiz(){
       html += `</optgroup>`;
     }
   });
-  sel.innerHTML = html || '<option disabled>Хичээл байхгүй</option>';
+  sel.innerHTML = `<option value="__class" selected>📝 Хичээл сонгохгүй — ангийн ерөнхий шалгалт</option>` + html;
   addQuestion();
   openModal('addQuizModal');
 }
@@ -3025,13 +3025,14 @@ function importQuizFromFile(ev){
       // Fill quiz name
       if(data.name) document.getElementById('quizName').value = data.name;
       // Зурагтай, бичих, харгалзуулах асуулттай тестийг шууд хадгална
-      const advanced = data.questions.some(q=>q.type || q.img || (q.options && q.options.length!==4));
+      const advanced = data.questions.some(q=>q.type || q.img || q.points || (q.options && q.options.length!==4));
       if(advanced){
         window._advancedQuestions = data.questions.map(q=>{
           const t = q.type || 'choice';
           const o = {type:t, q:q.q||''};
           if(q.img) o.img = q.img;
           if(q.hint) o.hint = q.hint;
+          if(q.points) o.points = Number(q.points);
           if(t==='choice'){ o.options = q.options||[]; o.correct = (q.correct===undefined||q.correct===null||q.correct==='') ? null : Number(q.correct); }
           if(t==='match'){ o.left = q.left||[]; o.right = q.right||[]; o.key = q.key||null; }
           return o;
@@ -3043,7 +3044,7 @@ function importQuizFromFile(ev){
         document.getElementById('questionsContainer').innerHTML = `<div style="border:1px solid var(--border);border-radius:12px;padding:1rem;background:var(--surface);font-size:0.88rem;line-height:1.8;">
           <b>✅ ${window._advancedQuestions.length} асуулт бэлэн</b><br>
           • Сонгох: ${n('choice')} &nbsp; • Харгалзуулах: ${n('match')} &nbsp; • Бичиж хариулах: ${n('text')}<br>
-          • Зурагтай: ${imgs}<br>
+          • Зурагтай: ${imgs} &nbsp; • Нийт оноо: ${window._advancedQuestions.reduce((a,q)=>a+(Number(q.points)||1),0)}<br>
           ${noKey?`<span style="color:var(--gold);">• ${noKey} асуултын зөв хариулт хоосон. Хадгалсны дараа "🔑 Зөв хариулт" товчоор оруулна.</span>`:''}
         </div>`;
         alert('✅ ' + window._advancedQuestions.length + ' асуулт уншлаа. Хичээлээ сонгоод "Хадгалах" дарна уу.');
@@ -3077,7 +3078,7 @@ function importQuizFromFile(ev){
 }
 
 function saveQuiz(){
-  const lessonId = parseInt(document.getElementById('quizLesson').value);
+  let lessonId = parseInt(document.getElementById('quizLesson').value);
   const name = document.getElementById('quizName').value.trim() || 'Шалгалт';
   const questions = quizQuestions.map((q,i)=>({
     q: document.getElementById(`qq_${i}`).value.trim(),
@@ -3086,6 +3087,15 @@ function saveQuiz(){
   })).filter(q=>q.q && q.options[0]);
   const finalQuestions = window._advancedQuestions || questions;
   if(!finalQuestions.length) return alert('Дор хаяж нэг асуулт нэмнэ үү!');
+  if(document.getElementById('quizLesson').value==='__class'){
+    // Хичээлгүй шалгалт: тухайн ангийн "Шалгалтууд" хэсэгт хадгална
+    let hub = DB.lessons.find(l=>l.quizHub && majorOf(l)===currentMajor);
+    if(!hub){
+      hub = {id:DB.nextLessonId++, title:'Ангийн шалгалтууд', desc:'Хичээлд хамааралгүй ерөнхий шалгалтууд', content:'Энэ хэсэгт ангийн ерөнхий шалгалтууд байна. "Шалгалт" цэснээс өгнө үү.', course:currentAdminLessonCourse||1, major:currentMajor, emoji:'📝', groupId:null, quizHub:true};
+      DB.lessons.push(hub);
+    }
+    lessonId = hub.id;
+  }
   if(!lessonId) return alert('Хичээлээ сонгоно уу!');
   if(!DB.quizzes[lessonId]) DB.quizzes[lessonId] = [];
   // Generate truly unique ID (timestamp + random) to avoid collisions
