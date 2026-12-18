@@ -103,6 +103,7 @@
     if(data.ratings) DB.ratings = data.ratings;
     if(data.groups) DB.groups = data.groups;
     if(data.quizzes) DB.quizzes = data.quizzes;
+    if(data.viewCounts) DB.viewCounts = data.viewCounts;
     // ВАЖНО: grades-ыг merge хийнэ, бүхэлд нь дарж бичихгүй
     // (хэрэв хооронд нь шинэ дүн нэмэгдсэн бол алдагдахгүй)
     if(data.grades){
@@ -1350,6 +1351,17 @@ function saveDB(){
     try {
       window._fbSet(window._fbRef(window._fbDb, 'cookSchoolDB'), JSON.parse(JSON.stringify(DB)));
     } catch(e){ console.warn('Firebase save error:', e); }
+  }
+}
+
+// Өгөгдлийн сангийн зөвхөн нэг хэсгийг (path) Firebase-д бичих.
+// Сурагчийн талын хадгалалтад үүнийг ашиглана: бүх DB-г дарж бичихгүй тул
+// олон сурагч зэрэг ажиллахад бусдын дүн, мэдээлэл устахгүй.
+function savePathOnly(path, value){
+  localStorage.setItem('cookSchoolDB', JSON.stringify(DB));
+  if(window._fbDb && window._fbRef && window._fbSet){
+    try { window._fbSet(window._fbRef(window._fbDb, 'cookSchoolDB/' + path), value===undefined ? null : JSON.parse(JSON.stringify(value))); }
+    catch(e){ console.warn('Firebase save error:', e); }
   }
 }
 
@@ -2617,7 +2629,7 @@ function submitRating(){
   const entry = {studentId:currentUser.id,lessonId:currentRatingLessonId,score:selectedStar,comment,date:new Date().toISOString().split('T')[0]};
   if(existing>=0) DB.ratings[existing]=entry;
   else DB.ratings.push(entry);
-  saveDB();
+  savePathOnly('ratings', DB.ratings);
   document.getElementById('rateSuccess').classList.add('show');
   setTimeout(()=>{closeModal('rateModal'); renderStudentLessons();},1200);
 }
@@ -2705,7 +2717,8 @@ function trackView(lessonId){
   const key = `${lessonId}_${currentUser.id}`;
   if(!DB.viewCounts[lessonId]) DB.viewCounts[lessonId] = {};
   DB.viewCounts[lessonId][currentUser.id] = (DB.viewCounts[lessonId][currentUser.id]||0) + 1;
-  saveDB();
+  if(currentRole==='student') savePathOnly('viewCounts/' + lessonId + '/' + currentUser.id, DB.viewCounts[lessonId][currentUser.id]);
+  else saveDB();
 }
 
 function renderViewCountTable(){
@@ -3027,6 +3040,12 @@ function extractNumberedItems(str, markerClass){
 function openStudentQuiz(lessonId, quizId){
   const quiz = (DB.quizzes[lessonId]||[]).find(q=>q.id===quizId);
   if(!quiz) return;
+  // Хамгаалалт: зөвхөн өөрийн мэргэжлийн (ангийн) шалгалтыг нээнэ
+  const qLesson = DB.lessons.find(x=>x.id===lessonId);
+  if(currentRole==='student' && (!qLesson || majorOf(qLesson)!==majorOf(currentUser))){
+    alert('Энэ шалгалт таны ангийнх биш байна.');
+    return;
+  }
   // Хамгаалалт: өгсөн бөгөөд зөвшөөрөл байхгүй бол нээхгүй
   const existingGrade = (DB.grades[quiz.id]||{})[currentUser.id];
   const hasPermission = !!((DB.quizPermissions||{})[quiz.id]||{})[currentUser.id];

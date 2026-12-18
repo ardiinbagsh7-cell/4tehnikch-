@@ -12,6 +12,7 @@ node update-files.js
 if errorlevel 1 goto :err
 echo.
 echo [2/3] GitHub руу хадгалж байна...
+git remote set-url origin https://ardiinbagsh7-cell@github.com/ardiinbagsh7-cell/4tehnikch-.git
 git add -A
 git commit -q -m "Сайт шинэчлэв (%date% %time%)" >nul 2>&1
 git push
