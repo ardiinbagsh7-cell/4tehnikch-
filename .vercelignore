@@ -2,3 +2,5 @@
 .env*
 update-files.js
 *.bat
+
+_imgs_tmp.png

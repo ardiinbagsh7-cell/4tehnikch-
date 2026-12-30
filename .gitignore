@@ -1,3 +1,5 @@
 .vercel
 .env*
 ~$*
+
+_imgs_tmp.png

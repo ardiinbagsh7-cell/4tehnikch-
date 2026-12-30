@@ -2762,13 +2762,59 @@ function hasKey(q){
   const t = qType(q);
   if(t==='choice') return q.correct!==null && q.correct!==undefined && q.correct!=='';
   if(t==='match') return !!q.key && Object.keys(q.key).length>0;
-  return true;
+  return !!(q.answer && String(q.answer).trim());
+}
+// ----- Бичгийн хариултыг жишиг хариулттай автоматаар тулгах -----
+// Жишиг хариултад "," нь заавал байх хэсгүүд, "|" нь өөр зөв хувилбар гэсэн үг.
+const TXT_LAT = {a:'а',b:'в',c:'с',e:'е',h:'н',k:'к',m:'м',o:'о',p:'р',t:'т',v:'в',x:'х',y:'у'};
+const TXT_SKIP = new Set(['үед','нь','юм','ба','болон','гэнэ','гэж']);
+function txtWords(t){
+  return (String(t==null?'':t).toLowerCase().replace(/[a-z]/g,c=>TXT_LAT[c]||c).match(/\d+|[a-z\u0400-\u04ff]+/g)||[])
+    .map(w=>w==='вольт'?'в':w).filter(w=>!TXT_SKIP.has(w));
+}
+function txtSame(a,b){
+  if(a===b) return true;
+  const max = Math.min(a.length,b.length)>=9 ? 2 : Math.min(a.length,b.length)>=5 ? 1 : 0;
+  if(!max || Math.abs(a.length-b.length)>max) return false;
+  let prev = Array.from({length:b.length+1},(_,j)=>j);
+  for(let i=1;i<=a.length;i++){
+    const cur=[i];
+    for(let j=1;j<=b.length;j++) cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+    prev=cur;
+  }
+  return prev[b.length]<=max;
+}
+function txtHasPart(words, part, others){
+  for(let s=0;s<words.length;s++){
+    if(!txtSame(words[s],part[0])) continue;
+    let k=1, j=s+1;
+    for(;k<part.length && j<words.length;j++){
+      if(txtSame(words[j],part[k])) k++;
+      else if(others.some(o=>txtSame(o,words[j]))) break;
+    }
+    if(k===part.length) return true;
+  }
+  return false;
+}
+// 1 = зөв, 0.5 = хагас, 0 = буруу
+function autoTextMark(q, a){
+  const words = txtWords(a); if(!words.length) return 0;
+  let best = 0;
+  String(q.answer||'').split('|').forEach(v=>{
+    const parts = v.split(/[,;]/).map(txtWords).filter(x=>x.length);
+    if(!parts.length) return;
+    const ok = parts.filter(p=>txtHasPart(words, p, parts.filter(o=>o!==p).flat().filter(w=>!p.includes(w)))).length;
+    best = Math.max(best, ok===parts.length ? 1 : ok/parts.length>=0.5 ? 0.5 : 0);
+  });
+  return best;
 }
 function computeQuizResult(quiz, answers, manual){
   answers = answers || {}; manual = manual || {};
   let score = 0, pending = false, waitTeacher = 0, waitKey = 0, total = 0;
   quiz.questions.forEach((q,i)=>{
     const t = qType(q), a = answers[i], pts = Number(q.points)||1;
+    // Жишиг хариултгүй бичгийн асуулт: багш оноо өгтөл нийт оноонд тооцохгүй
+    if(t==='text' && !hasKey(q) && (manual[i]===undefined || manual[i]===null)){ if(a && String(a).trim()) waitTeacher++; return; }
     total += pts;
     if(t==='choice'){
       if(!hasKey(q)){ pending = true; waitKey++; return; }
@@ -2781,7 +2827,7 @@ function computeQuizResult(quiz, answers, manual){
     } else {
       const m = manual[i];
       if(m!==undefined && m!==null) score += pts*Number(m);
-      else if(a && String(a).trim()){ pending = true; waitTeacher++; }
+      else score += pts*autoTextMark(q, a);
     }
   });
   return {score: Math.round(score*10)/10, total, pct: total ? Math.round(score/total*100) : 0, pending, waitTeacher, waitKey};
@@ -2832,6 +2878,11 @@ function answeredCount(quiz){
 
 // ---- Админ: зөв хариулт оруулах / бичгээр хариулсныг шалгах ----
 function findQuiz(lessonId, quizId){ return (DB.quizzes[lessonId]||[]).find(q=>q.id===quizId); }
+// Хуучин хувилбараар "шалгагдаж байна" болж үлдсэн дүнг бодож гаргах
+function healPending(quiz){
+  const res = DB.grades[quiz.id]||{};
+  if(Object.values(res).some(g=>g && g.pending && g.answers && !computeQuizResult(quiz,g.answers,g.manual).pending)) regradeQuiz(quiz);
+}
 function regradeQuiz(quiz){
   const res = DB.grades[quiz.id]||{};
   Object.keys(res).forEach(sid=>{
@@ -2841,14 +2892,23 @@ function regradeQuiz(quiz){
     saveGradeOnly(quiz.id, isNaN(sid)?sid:parseInt(sid), {...g, score:r.score, total:r.total, pct:r.pct, pending:r.pending});
   });
 }
+function previewQuiz(lessonId, quizId){
+  const quiz = findQuiz(lessonId, quizId); if(!quiz) return;
+  document.getElementById('qtTitle').textContent = '👁 ' + quiz.name + ' (сурагчид ингэж харагдана)';
+  document.getElementById('qtBody').innerHTML = quiz.questions.map((q,i)=>renderQuizQuestion(q,i)).join('');
+  document.querySelectorAll('#qtBody input, #qtBody select, #qtBody textarea').forEach(e=>{ e.disabled = true; if(e.name) e.name = 'pv_' + e.name; });
+  openModal('quizToolModal');
+}
 function openAnswerKey(lessonId, quizId){
   const quiz = findQuiz(lessonId, quizId); if(!quiz) return;
   document.getElementById('qtTitle').textContent = '🔑 Зөв хариулт — ' + quiz.name;
   const rows = quiz.questions.map((q,i)=>{
     const t = qType(q);
-    if(t==='text') return '';
     let ctl = '';
-    if(t==='choice'){
+    if(t==='text'){
+      ctl = `<input type="text" id="key_${i}" value="${escH(q.answer||'')}" placeholder="Жишиг хариулт" style="width:100%;box-sizing:border-box;background:var(--bg,#111);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:0.55rem 0.7rem;font-family:inherit;font-size:0.95rem;"/>
+        <div style="font-size:0.75rem;color:var(--muted);margin-top:0.3rem;">Өөр зөв хувилбар байвал | тэмдгээр салгана. Жишээ: Элс | Шороо</div>`;
+    } else if(t==='choice'){
       ctl = (q.options||[]).map((o,j)=> o ? `<label style="display:flex;align-items:center;gap:0.5rem;padding:0.35rem 0;text-transform:none;letter-spacing:0;font-size:0.88rem;color:var(--text);cursor:pointer;">
           <input type="radio" name="key_${i}" value="${j}" ${Number(q.correct)===j && hasKey(q)?'checked':''} style="accent-color:var(--accent);width:17px;height:17px;"/> ${'АБВГДЕЖ'[j]}. ${escH(o)}</label>` : '').join('');
     } else {
@@ -2858,7 +2918,7 @@ function openAnswerKey(lessonId, quizId){
       if((q.right||[]).some(r=>r.img)) ctl = `<div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.3rem;">${q.right.map(r=>`<div style="text-align:center;font-size:0.75rem;font-weight:700;">${escH(r.label)}${r.img?quizImg(r.img,70):''}</div>`).join('')}</div>` + ctl;
     }
     return `<div style="border:1px solid var(--border);border-radius:10px;padding:0.8rem;margin-bottom:0.6rem;background:var(--surface);">
-      <div style="font-size:0.85rem;font-weight:700;margin-bottom:0.4rem;">${i+1}. ${escH(q.q)} ${hasKey(q)?'<span style="color:var(--green);">✓</span>':'<span style="color:var(--gold);">• хоосон</span>'}</div>${ctl}</div>`;
+      <div style="font-size:0.85rem;font-weight:700;margin-bottom:0.4rem;">${i+1}. ${escH(q.q)} ${hasKey(q)?'<span style="color:var(--green);">✓</span>':'<span style="color:var(--gold);">• хоосон</span>'}</div>${q.img?quizImg(q.img,220):''}${ctl}</div>`;
   }).join('');
   document.getElementById('qtBody').innerHTML = (rows || '<p style="color:var(--muted);">Энэ шалгалтад сонгох, харгалзуулах асуулт байхгүй.</p>') +
     `<button class="btn btn-accent" style="width:100%;margin-top:0.5rem;" onclick="saveAnswerKey(${lessonId},${quizId})">💾 Зөв хариултыг хадгалах</button>`;
@@ -2875,9 +2935,11 @@ function saveAnswerKey(lessonId, quizId){
       const key = {}; let any = false;
       (q.left||[]).forEach((_,li)=>{ const v = document.getElementById(`key_${i}_${li}`).value; if(v!==''){ key[li] = parseInt(v); any = true; } });
       q.key = any ? key : null;
+    } else {
+      q.answer = document.getElementById(`key_${i}`).value.trim() || null;
     }
   });
-  saveDB();
+  savePathOnly(`quizzes/${lessonId}/${DB.quizzes[lessonId].indexOf(quiz)}/questions`, quiz.questions);
   regradeQuiz(quiz);
   closeModal('quizToolModal');
   renderAdminQuizzes();
@@ -2917,7 +2979,10 @@ function openGrading(lessonId, quizId, sid){
       if(!hasKey(q)) mark = '<span style="color:var(--gold);">зөв хариулт оруулаагүй</span>';
     } else {
       ans = (a && String(a).trim()) ? `<div style="white-space:pre-wrap;background:var(--bg,#111);border:1px solid var(--border);border-radius:8px;padding:0.6rem;">${escH(a)}</div>` : '<i style="color:var(--muted)">хариулаагүй (0 оноо)</i>';
-      const cur = manual[i];
+      if(q.answer) ans += `<div style="margin-top:0.4rem;font-size:0.82rem;color:var(--green);">🔑 Жишиг хариулт: ${escH(q.answer)}</div>`;
+      const byHand = manual[i]!==undefined && manual[i]!==null;
+      const cur = byHand ? manual[i] : (hasKey(q) ? autoTextMark(q, a) : null);
+      if(a && String(a).trim()) ans += `<div style="font-size:0.75rem;color:var(--muted);margin-top:0.3rem;">${byHand?'Багш оноо өгсөн':hasKey(q)?'Автоматаар шалгасан, өөрчилж болно':'Жишиг хариултгүй, багш оноо өгнө'}</div>`;
       mark = (a && String(a).trim()) ? `<div style="display:flex;gap:0.4rem;margin-top:0.5rem;flex-wrap:wrap;">
         ${[[1,'✓ Зөв'],[0.5,'½ Хагас'],[0,'✗ Буруу']].map(([v,l])=>`<label style="display:flex;align-items:center;gap:0.3rem;border:1px solid var(--border);border-radius:8px;padding:0.35rem 0.6rem;cursor:pointer;text-transform:none;letter-spacing:0;font-size:0.82rem;color:var(--text);">
           <input type="radio" name="mk_${i}" value="${v}" ${cur!==undefined&&cur!==null&&Number(cur)===v?'checked':''} style="accent-color:var(--accent);"/> ${l}</label>`).join('')}</div>` : '';
@@ -2939,7 +3004,9 @@ function saveGrading(lessonId, quizId, sid){
   quiz.questions.forEach((q,i)=>{
     if(qType(q)!=='text') return;
     const c = document.querySelector(`input[name="mk_${i}"]:checked`);
-    if(c) manual[i] = parseFloat(c.value);
+    if(!c) return;
+    const v = parseFloat(c.value), had = manual[i]!==undefined && manual[i]!==null;
+    if(had || !hasKey(q) || v!==autoTextMark(q, g.answers[i])) manual[i] = v;
   });
   const r = computeQuizResult(quiz, g.answers, manual);
   saveGradeOnly(quiz.id, isNaN(sid)?sid:parseInt(sid), {...g, manual, score:r.score, total:r.total, pct:r.pct, pending:r.pending});
@@ -3033,6 +3100,7 @@ function importQuizFromFile(ev){
           if(q.img) o.img = q.img;
           if(q.hint) o.hint = q.hint;
           if(q.points) o.points = Number(q.points);
+          if(q.answer) o.answer = String(q.answer);
           if(t==='choice'){ o.options = q.options||[]; o.correct = (q.correct===undefined||q.correct===null||q.correct==='') ? null : Number(q.correct); }
           if(t==='match'){ o.left = q.left||[]; o.right = q.right||[]; o.key = q.key||null; }
           return o;
@@ -3119,6 +3187,7 @@ function renderAdminQuizzes(course){
   courseLessons.forEach(l=>{
     const qs = DB.quizzes[l.id]||[];
     qs.forEach(quiz=>{
+      if(currentRole==='admin' && window._firebaseReady) healPending(quiz);
       items.push({lesson:l, quiz});
     });
   });
@@ -3137,7 +3206,8 @@ function renderAdminQuizzes(course){
           <div style="font-size:0.8rem;color:var(--muted);">${resultCount} оюутан өгсөн</div>
         </div>
         <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
-          ${quiz.questions.some(q=>qType(q)!=='text')?`<button class="btn-sm btn-ghost" onclick="openAnswerKey(${lesson.id},${quiz.id})" style="${quiz.questions.some(q=>!hasKey(q))?'color:var(--gold);border-color:var(--gold);':''}">🔑 Зөв хариулт${quiz.questions.some(q=>!hasKey(q))?' (хоосон)':''}</button>`:''}
+          <button class="btn-sm btn-ghost" onclick="previewQuiz(${lesson.id},${quiz.id})">👁 Харах</button>
+          ${quiz.questions.length?`<button class="btn-sm btn-ghost" onclick="openAnswerKey(${lesson.id},${quiz.id})" style="${quiz.questions.some(q=>!hasKey(q))?'color:var(--gold);border-color:var(--gold);':''}">🔑 Зөв хариулт${quiz.questions.some(q=>!hasKey(q))?' (хоосон)':''}</button>`:''}
           ${Object.values(results).some(g=>g&&g.answers)?`<button class="btn-sm btn-ghost" onclick="openGrading(${lesson.id},${quiz.id})">✍️ Шалгах${(()=>{const n=Object.values(results).filter(g=>g&&g.pending).length;return n?' ('+n+')':'';})()}</button>`:''}
           <button class="btn-sm btn-ghost" onclick="deleteQuiz(${lesson.id},${quiz.id})" style="color:var(--red);">🗑 Устгах</button>
         </div>
@@ -3334,7 +3404,7 @@ function submitQuiz(){
     <div style="text-align:center;padding:3rem 1rem;">
       <div style="font-size:3rem;margin-bottom:1rem;">📨</div>
       <h2 style="margin-bottom:0.5rem;">Хариулт илгээгдлээ</h2>
-      <div style="color:var(--muted);max-width:420px;margin:0 auto;line-height:1.6;">Бичгээр хариулсан асуултуудыг багш шалгасны дараа эцсийн дүн "Миний дүн" хэсэгт гарна.</div>
+      <div style="color:var(--muted);max-width:420px;margin:0 auto;line-height:1.6;">Багш зөв хариултыг оруулмагц дүн "Миний дүн" хэсэгт гарна.</div>
       <button class="btn-sm btn-accent" onclick="studentPanel('myLessons')" style="margin-top:1.5rem;">Буцах</button>
     </div>` : `
     <div style="text-align:center;padding:3rem 1rem;">
